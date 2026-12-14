@@ -12,7 +12,7 @@ export function ProductArt({
   label: string;
 }) {
   return (
-    <svg viewBox="0 0 400 500" className="h-full w-full" role="img" aria-label={label}>
+    <svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" className="h-full w-full" role="img" aria-label={label}>
       <rect width="400" height="500" fill={tone} />
       <circle cx="300" cy="90" r="90" fill={ink} opacity="0.08" />
       <circle cx="70" cy="420" r="120" fill={ink} opacity="0.08" />
