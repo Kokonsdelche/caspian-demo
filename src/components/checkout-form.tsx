@@ -7,7 +7,7 @@ import { placeOrder, requestOtp, verifyOtp, type ActionError } from "@/lib/actio
 import { useCart, useHydrated } from "@/components/cart";
 import type { CartProduct } from "@/components/cart-view";
 import { Line, Money } from "@/components/money";
-import { digits, GIFT_CENTS, quote, validCpf } from "@/lib/format";
+import { addressComplete, digits, GIFT_CENTS, quote, validCpf } from "@/lib/format";
 import type { Locale } from "@/lib/locale";
 import { t, type MsgKey } from "@/lib/messages";
 
@@ -53,7 +53,7 @@ export function CheckoutForm({
   const cart = useCart();
   const ready = useHydrated();
   const router = useRouter();
-  const [step, setStep] = useState<"who" | "code" | "address" | "pay" | "done">(user ? "address" : "who");
+  const [step, setStep] = useState<"who" | "code" | "address" | "pay" | "done">(openingStep(user));
   const [firstName, setFirstName] = useState(user?.firstName ?? "");
   const [lastName, setLastName] = useState(user?.lastName ?? "");
   const [phone, setPhone] = useState(user?.phone ?? "");
@@ -154,7 +154,16 @@ export function CheckoutForm({
         setError(t(locale, errorKey[result.error]));
         return;
       }
-      setStep("address");
+      const saved = result.address;
+      setCpf(saved.cpf);
+      setCep(saved.cep);
+      setStreet(saved.street);
+      setNumber(saved.number);
+      setComplement(saved.complement);
+      setDistrict(saved.district);
+      setCity(saved.city);
+      setState(saved.state || "SP");
+      setStep(result.hasAddress ? "pay" : "address");
     } catch {
       setError(t(locale, "failed"));
     } finally {
@@ -245,6 +254,7 @@ export function CheckoutForm({
       {step === "who" ? (
         <div className="mt-4 space-y-3">
           <h2 className="text-xl">{t(locale, "stepWho")}</h2>
+          <p className="text-sm text-ink/75">{t(locale, "registerLead")}</p>
           <label className="block text-sm">
             {t(locale, "firstName")}
             <input className={field} value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" />
@@ -405,4 +415,9 @@ export function CheckoutForm({
       ) : null}
     </div>
   );
+}
+
+function openingStep(user: CheckoutUser | null) {
+  if (!user) return "who";
+  return addressComplete(user) ? "pay" : "address";
 }

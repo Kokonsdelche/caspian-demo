@@ -30,7 +30,7 @@ function CookieBar({ locale }: { locale: Locale }) {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gold/40 bg-ivory px-4 py-3 pl-16">
+    <div className="border-t border-gold/40 bg-ivory px-4 py-3 pl-16">
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm">{t(locale, "cookieLead")}</p>
         <div className="flex gap-2">
@@ -58,8 +58,11 @@ export function Shell({ locale, children }: { locale: Locale; children: React.Re
     router.push(parts.join("/") || `/${next}`);
   }
 
+  const onPayPath = pathname.includes("/pagamento") || pathname.includes("/admin");
+  const showPay = count > 0 && !onPayPath;
+
   return (
-    <div className="mx-auto min-h-screen max-w-5xl pb-28">
+    <div className={`mx-auto min-h-screen max-w-5xl ${showPay ? "pb-44" : "pb-28"}`}>
       <p className="bg-mata px-4 py-2 text-center text-sm text-ivory">{t(locale, "experimental")}</p>
       <header className="flex items-center justify-between gap-3 px-4 py-3">
         <Link href={`/${locale}`} className="shrink-0">
@@ -95,7 +98,20 @@ export function Shell({ locale, children }: { locale: Locale; children: React.Re
           <Link href={`/${locale}/admin`}>{t(locale, "admin")}</Link>
         </div>
       </footer>
-      <CookieBar locale={locale} />
+      <div className="fixed inset-x-0 bottom-0 z-20">
+        {showPay ? (
+          <div className="border-t border-gold/40 bg-ivory px-4 py-3 pl-16">
+            <Link
+              href={`/${locale}/pagamento`}
+              className="mx-auto flex max-w-5xl items-center justify-between rounded-full bg-pitanga px-5 py-3 font-semibold text-ivory"
+            >
+              <span>{t(locale, "payNow")}</span>
+              <bdi dir="ltr">{count}</bdi>
+            </Link>
+          </div>
+        ) : null}
+        <CookieBar locale={locale} />
+      </div>
     </div>
   );
 }

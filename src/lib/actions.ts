@@ -2,7 +2,7 @@
 
 import { randomBytes, randomInt } from "crypto";
 import { revalidatePath } from "next/cache";
-import { digits, quote, validCpf } from "@/lib/format";
+import { addressComplete, digits, quote, validCpf } from "@/lib/format";
 import type { Locale } from "@/lib/locale";
 import { isLocale } from "@/lib/locale";
 import {
@@ -103,7 +103,17 @@ export async function verifyOtp(input: { phone: string; code: string; firstName:
       userId: user.id,
       expires: Date.now() + 30 * 24 * 60 * 60 * 1000,
     });
-    return { ok: true as const, hasAddress: Boolean(user.cpf && user.cep && user.street) };
+    const address = {
+      cpf: user.cpf,
+      cep: user.cep,
+      street: user.street,
+      number: user.number,
+      complement: user.complement,
+      district: user.district,
+      city: user.city,
+      state: user.state || "SP",
+    };
+    return { ok: true as const, hasAddress: addressComplete(address), address };
   });
   if (!result.ok) return result;
   await setSessionCookie(token);
