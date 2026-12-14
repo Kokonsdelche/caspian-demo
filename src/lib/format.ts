@@ -6,7 +6,10 @@ export function brl(cents: number) {
 }
 
 export function digits(value: string) {
-  return value.replace(/\D/g, "");
+  const western = value
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+  return western.replace(/\D/g, "");
 }
 
 export function validCpf(value: string) {
@@ -21,7 +24,7 @@ export function validCpf(value: string) {
   return digit(9) === Number(cpf[9]) && digit(10) === Number(cpf[10]);
 }
 
-export const GIFT_CENTS = 15000;
+export const GIFT_CENTS = 20000;
 export const FREE_SHIP_CENTS = 14900;
 export const SHIP_CENTS = 1690;
 export const PIX_RATE = 0.05;

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useCart, useHydrated } from "@/components/cart";
 import { Line, Money } from "@/components/money";
-import { FREE_SHIP_CENTS, GIFT_CENTS, quote } from "@/lib/format";
+import { digits, FREE_SHIP_CENTS, GIFT_CENTS, quote } from "@/lib/format";
 import type { Locale } from "@/lib/locale";
 import { t } from "@/lib/messages";
 
@@ -74,16 +75,12 @@ export function CartView({
                 {t(locale, "remove")}
               </button>
             </div>
-            <label className="text-sm">
-              {t(locale, "qty")}
-              <input
-                dir="ltr"
-                inputMode="numeric"
-                className="mt-1 w-16 rounded-xl bg-white px-2 py-2 text-center ring-1 ring-ink/10"
-                value={line.qty}
-                onChange={(event) => cart.setQty(line.id, Number(event.target.value), line.stock)}
-              />
-            </label>
+            <QtyField
+              qty={line.qty}
+              stock={line.stock}
+              label={t(locale, "qty")}
+              onCommit={(next) => cart.setQty(line.id, next, line.stock)}
+            />
           </li>
         ))}
       </ul>
@@ -121,5 +118,50 @@ export function CartView({
         {t(locale, "toCheckout")}
       </Link>
     </div>
+  );
+}
+
+function QtyField({
+  qty,
+  stock,
+  label,
+  onCommit,
+}: {
+  qty: number;
+  stock: number;
+  label: string;
+  onCommit: (qty: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(qty));
+  useEffect(() => {
+    setDraft(String(qty));
+  }, [qty]);
+
+  function commit(raw: string) {
+    const parsed = digits(raw);
+    if (!parsed) {
+      setDraft(String(qty));
+      return;
+    }
+    onCommit(Number(parsed));
+  }
+
+  return (
+    <label className="text-sm">
+      {label}
+      <input
+        dir="ltr"
+        inputMode="numeric"
+        className="mt-1 w-16 rounded-xl bg-white px-2 py-2 text-center ring-1 ring-ink/10"
+        value={draft}
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          const parsed = digits(next);
+          if (parsed && Number(parsed) > 0 && Number(parsed) <= stock) onCommit(Number(parsed));
+        }}
+        onBlur={() => commit(draft)}
+      />
+    </label>
   );
 }

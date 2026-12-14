@@ -2,6 +2,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 import { CATALOG, type Product } from "@/lib/catalog";
+import { GIFT_CENTS } from "@/lib/format";
 import type { Locale } from "@/lib/locale";
 
 export type Role = "owner" | "catalog" | "orders" | "rewards" | "viewer";
@@ -239,7 +240,7 @@ export function paidGoodsCents(db: Db, userId: string) {
 }
 
 export function syncRewards(db: Db, userId: string) {
-  const earned = Math.floor(paidGoodsCents(db, userId) / 15000);
+  const earned = Math.floor(paidGoodsCents(db, userId) / GIFT_CENTS);
   const mine = db.rewards.filter((reward) => reward.userId === userId);
   const assigned = mine.filter((reward) => reward.status === "assigned");
   const pending = mine.filter((reward) => reward.status === "pending");

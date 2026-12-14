@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { placeOrder, requestOtp, verifyOtp, type ActionError } from "@/lib/actions";
 import { useCart, useHydrated } from "@/components/cart";
 import type { CartProduct } from "@/components/cart-view";
 import { Line, Money } from "@/components/money";
-import { digits, GIFT_CENTS, quote } from "@/lib/format";
+import { digits, GIFT_CENTS, quote, validCpf } from "@/lib/format";
 import type { Locale } from "@/lib/locale";
 import { t, type MsgKey } from "@/lib/messages";
 
@@ -73,11 +73,14 @@ export function CheckoutForm({
   const [busy, setBusy] = useState(false);
   const [orderId, setOrderId] = useState("");
   const [balance, setBalance] = useState(0);
+  const errorRef = useRef<HTMLParagraphElement>(null);
 
   const lines = cart.items
     .map((item) => {
       const product = products.find((entry) => entry.id === item.id);
-      return product ? { ...product, qty: item.qty } : null;
+      if (!product) return null;
+      const qty = Math.min(item.qty, Math.max(product.stock, 0));
+      return qty > 0 ? { ...product, qty } : null;
     })
     .filter((line): line is CartProduct & { qty: number } => Boolean(line));
   const merchandise = lines.reduce((sum, line) => sum + line.priceCents * line.qty, 0);
@@ -106,59 +109,103 @@ export function CheckoutForm({
     }
   }
 
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "center" });
+  }, [error]);
+
+  function addressReady() {
+    if (!validCpf(cpf)) {
+      setError(t(locale, "invalidCpf"));
+      return false;
+    }
+    const postal = digits(cep);
+    if (postal.length !== 8 || !street.trim() || !number.trim() || !district.trim() || !city.trim() || state.trim().length < 2) {
+      setError(t(locale, "needAddress"));
+      return false;
+    }
+    setError("");
+    return true;
+  }
+
   async function sendCode() {
     setBusy(true);
     setError("");
-    const result = await requestOtp({ phone, firstName, lastName });
-    setBusy(false);
-    if (!result.ok) {
-      setError(t(locale, errorKey[result.error]));
-      return;
+    try {
+      const result = await requestOtp({ phone, firstName, lastName });
+      if (!result.ok) {
+        setError(t(locale, errorKey[result.error]));
+        return;
+      }
+      setDevCode(result.devCode);
+      setStep("code");
+    } catch {
+      setError(t(locale, "failed"));
+    } finally {
+      setBusy(false);
     }
-    setDevCode(result.devCode);
-    setStep("code");
   }
 
   async function confirmCode() {
     setBusy(true);
     setError("");
-    const result = await verifyOtp({ phone, code, firstName, lastName });
-    setBusy(false);
-    if (!result.ok) {
-      setError(t(locale, errorKey[result.error]));
-      return;
+    try {
+      const result = await verifyOtp({ phone, code, firstName, lastName });
+      if (!result.ok) {
+        setError(t(locale, errorKey[result.error]));
+        return;
+      }
+      setStep("address");
+    } catch {
+      setError(t(locale, "failed"));
+    } finally {
+      setBusy(false);
     }
-    setStep("address");
   }
 
   async function pay() {
-    setBusy(true);
-    setError("");
-    const result = await placeOrder({
-      items: lines.map((line) => ({ id: line.id, qty: line.qty })),
-      method,
-      cpf,
-      cep,
-      street,
-      number,
-      complement,
-      district,
-      city,
-      state,
-      marketing,
-    });
-    setBusy(false);
-    if (!result.ok) {
-      setError(t(locale, errorKey[result.error]));
-      if (result.error === "unauthorized") setStep(user ? "address" : "who");
+    if (!addressReady()) {
+      setStep("address");
       return;
     }
-    cart.clear();
-    setOrderId(result.id);
-    setBalance(result.balance);
-    setStep("done");
-    router.refresh();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await placeOrder({
+        items: lines.map((line) => ({ id: line.id, qty: line.qty })),
+        method,
+        cpf,
+        cep,
+        street,
+        number,
+        complement,
+        district,
+        city,
+        state,
+        marketing,
+      });
+      if (!result.ok) {
+        setError(t(locale, errorKey[result.error]));
+        if (result.error === "unauthorized") setStep(user ? "address" : "who");
+        if (result.error === "invalid_cpf" || result.error === "need_address") setStep("address");
+        return;
+      }
+      cart.clear();
+      setOrderId(result.id);
+      setBalance(result.balance);
+      setStep("done");
+      router.refresh();
+    } catch {
+      setError(t(locale, "failed"));
+    } finally {
+      setBusy(false);
+    }
   }
+
+  const errorNote = error ? (
+    <p ref={errorRef} className="rounded-2xl bg-white px-4 py-3 text-sm text-pitanga">
+      {error}
+    </p>
+  ) : null;
 
   if (!ready && step !== "done") {
     return (
@@ -172,7 +219,7 @@ export function CheckoutForm({
     return (
       <div className="px-4">
         <h1 className="text-3xl text-mata">{t(locale, "checkout")}</h1>
-        <p className="mt-3">{t(locale, "emptyCart")}</p>
+        <p className="mt-3">{cart.items.length > 0 ? t(locale, "outOfStock") : t(locale, "emptyCart")}</p>
       </div>
     );
   }
@@ -182,7 +229,18 @@ export function CheckoutForm({
   return (
     <div className="px-4">
       <h1 className="text-3xl text-mata">{t(locale, "checkout")}</h1>
-      {error ? <p className="mt-3 rounded-2xl bg-white px-4 py-3 text-sm text-pitanga">{error}</p> : null}
+      {step !== "done" ? (
+        <ul className="mt-4 divide-y divide-ink/10 text-sm">
+          {lines.map((line) => (
+            <li key={line.id} className="flex items-center justify-between gap-3 py-2">
+              <span>
+                {line.name} <bdi dir="ltr">× {line.qty}</bdi>
+              </span>
+              <Money cents={line.priceCents * line.qty} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {step === "who" ? (
         <div className="mt-4 space-y-3">
@@ -199,6 +257,7 @@ export function CheckoutForm({
             {t(locale, "phone")}
             <input dir="ltr" className={field} inputMode="numeric" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" placeholder="11999999999" />
           </label>
+          {errorNote}
           <button type="button" disabled={busy} onClick={sendCode} className="w-full rounded-full bg-pitanga px-4 py-3 font-semibold text-ivory disabled:opacity-50">
             {t(locale, "sendCode")}
           </button>
@@ -220,6 +279,7 @@ export function CheckoutForm({
             {t(locale, "code")}
             <input dir="ltr" className={field} inputMode="numeric" value={code} onChange={(event) => setCode(event.target.value)} />
           </label>
+          {errorNote}
           <button type="button" disabled={busy} onClick={confirmCode} className="w-full rounded-full bg-pitanga px-4 py-3 font-semibold text-ivory disabled:opacity-50">
             {t(locale, "verify")}
           </button>
@@ -269,7 +329,14 @@ export function CheckoutForm({
             <input type="checkbox" className="mt-1" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} />
             <span>{t(locale, "marketingOpt")}</span>
           </label>
-          <button type="button" onClick={() => setStep("pay")} className="w-full rounded-full bg-pitanga px-4 py-3 font-semibold text-ivory">
+          {errorNote}
+          <button
+            type="button"
+            onClick={() => {
+              if (addressReady()) setStep("pay");
+            }}
+            className="w-full rounded-full bg-pitanga px-4 py-3 font-semibold text-ivory"
+          >
             {t(locale, "pay")}
           </button>
         </div>
@@ -311,6 +378,7 @@ export function CheckoutForm({
             </div>
           </dl>
           <p className="text-xs text-ink/60">{t(locale, "privacyBody")}</p>
+          {errorNote}
           <button type="button" disabled={busy} onClick={pay} className="w-full rounded-full bg-pitanga px-4 py-3 font-semibold text-ivory disabled:opacity-50">
             {t(locale, "confirmPay")}
           </button>

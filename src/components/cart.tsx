@@ -61,6 +61,7 @@ export function useCart() {
       else if (found.qty < stock) emit(next.map((item) => (item.id === id ? { ...item, qty: item.qty + 1 } : item)));
     },
     setQty(id: string, qty: number, stock: number) {
+      if (!Number.isFinite(qty)) return;
       const next = parse(snapshot()).filter((item) => item.id !== id);
       const safe = Math.max(0, Math.min(stock, Math.floor(qty)));
       if (safe > 0) next.push({ id, qty: safe });
